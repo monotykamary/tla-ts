@@ -1,5 +1,5 @@
 import type { Definition } from "../../ast";
-import { TlaError, TlaGraphError } from "../../errors";
+import { TlaGraphError } from "../../errors";
 import type { OperatorLevels } from "../../levels";
 import type { PreparedModule } from "../../tlc/order";
 import { parsePrintedUnits, PLAIN_VALUE_REVIVER, type Value } from "../../values";
@@ -506,16 +506,11 @@ export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTla
   };
 };
 
-// Bun gives itself Node's version but has its own globals, so only Node records a realm.
-export const recordNodeRealm = (query: RealmQuery) => {
-  const bun = globalThis.process?.versions.bun;
-  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(query);
-};
-
 export const readPreparedHost = (
   forDifferential = false,
 ): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
+  // Bun reports a Node version but has its own globals and property descriptors.
+  if (globalThis.process?.versions.bun !== undefined) return undefined;
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const getPath = (name: string) => path.join(import.meta.dirname, name);
@@ -693,7 +688,7 @@ export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefin
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
-  const realm = recordNodeRealm(prepared.realmQuery);
+  const realm = recordHostRealm(prepared.realmQuery);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
   applyPreparedModuleGlobals(realm, prepared);
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);

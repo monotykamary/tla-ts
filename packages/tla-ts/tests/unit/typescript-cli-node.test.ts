@@ -48,19 +48,39 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops under Bun, whose globals aren't Node's", () => {
+  it("checks the process descriptor against Bun when run under Bun", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "global.mjs"),
       'if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get !== "function") throw new Error("data");\n',
     );
     expect(runNode(directory, "global.mjs").status).toBe(0);
+    const native = spawnSync("bun", ["global.mjs"], { cwd: directory, encoding: "utf8" });
+    expect(native.status).toBe(1);
     const result = spawnSync("bun", [SOURCE_CLI, "global.mjs"], {
       cwd: directory,
       encoding: "utf8",
     });
-    expect(result.status).not.toBe(1);
-    expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+    expect(result.status).toBe(native.status);
+    expect(result.stderr).toContain("Error: data");
+  });
+
+  it("checks a TypeScript invariant under Bun with the Node runtime files installed", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "counter.ts"),
+      `let count = 0;
+export const increment = () => { count = Math.min(3, count + 1); };
+export const small = () => count < 3;
+`,
+    );
+    const result = spawnSync("bun", [DIST_CLI, "counter.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain("Invariant small is violated");
+    expect(result.stdout).toContain("4 distinct states found");
   });
 
   describe.each([

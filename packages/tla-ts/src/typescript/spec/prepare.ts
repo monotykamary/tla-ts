@@ -46,6 +46,7 @@ import {
   getRuntimeRealmKey,
   type HostRealm,
   isRejectedZone,
+  recordHostRealm,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -71,7 +72,6 @@ import {
   PREPARED_FILE,
   readPrepared,
   readPreparedHost,
-  recordNodeRealm,
   ROOT,
   SCRIPT_STEPS,
   STREAMS_FILE,
@@ -362,7 +362,7 @@ const prepareDirectory = (directory: string) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
-  const realm = recordNodeRealm(realmQuery);
+  const realm = recordHostRealm(realmQuery);
   return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
@@ -393,6 +393,8 @@ const getPreparedHost = (
 };
 
 export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
+  const bun = globalThis.process?.versions.bun;
+  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
   const version = globalThis.process?.versions.node ?? "";
   if (version.split(".")[0] !== REFERENCE_NODE) {
     throw new TlaError(
@@ -521,7 +523,7 @@ export const prepareRuntime = (directory: string) => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
-    const realm = recordNodeRealm(prepared.realmQuery);
+    const realm = recordHostRealm(prepared.realmQuery);
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
       applyPreparedModuleGlobals(realm, prepared);
